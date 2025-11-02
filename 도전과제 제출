@@ -1,0 +1,78 @@
+
+
+
+#include <Servo.h>
+
+// Arduino pin assignment
+#define PIN_SERVO 10
+
+// configurable parameters 
+#define _DUTY_MIN 550     
+#define _DUTY_NEU 1500    
+#define _DUTY_MAX 2400    
+
+#define _POS_START _DUTY_MIN
+#define _POS_END   _DUTY_MAX
+
+#define _SERVO_SPEED 0.3   
+
+#define INTERVAL 20        // 20ms마다 업데이트
+
+Servo myservo;
+
+float duty_curr;   // 현재 위치 (μs)
+float duty_target; // 목표 위치 (μs)
+float duty_change_per_interval; // INTERVAL마다 이동량 (μs)
+unsigned long last_time;
+int toggle_interval, toggle_cnt;
+
+void setup() {
+  Serial.begin(57600);
+
+  myservo.attach(PIN_SERVO, _DUTY_MIN, _DUTY_MAX);
+  duty_curr = duty_target = _POS_START;
+  myservo.writeMicroseconds((int)duty_curr);
+
+  // 각속도(°/s) → μs 변화량 계산
+  duty_change_per_interval =
+    (_DUTY_MAX - _DUTY_MIN) * (_SERVO_SPEED / 180.0) * (INTERVAL / 1000.0);
+
+  Serial.print("duty_change_per_interval: ");
+  Serial.println(duty_change_per_interval);
+
+  toggle_interval = (180.0 / _SERVO_SPEED) * 1000 / INTERVAL;
+  toggle_cnt = toggle_interval;
+  last_time = millis();
+}
+
+void loop() {
+  if (millis() - last_time < INTERVAL) return;
+  last_time = millis();
+
+  // 목표 각도까지 등속 이동
+  if (duty_curr < duty_target) {
+    duty_curr += duty_change_per_interval;
+    if (duty_curr > duty_target) duty_curr = duty_target;
+  } else if (duty_curr > duty_target) {
+    duty_curr -= duty_change_per_interval;
+    if (duty_curr < duty_target) duty_curr = duty_target;
+  }
+
+  myservo.writeMicroseconds((int)duty_curr);
+
+  // 일정 횟수마다 방향 전환
+  if (++toggle_cnt >= toggle_interval) {
+    toggle_cnt = 0;
+    if (duty_target == _POS_START)
+      duty_target = _POS_END;
+    else
+      duty_target = _POS_START;
+  }
+
+  // 시리얼 모니터로 상태 출력
+  Serial.print("target: "); Serial.print(duty_target);
+  Serial.print(", curr: "); Serial.print(duty_curr);
+  Serial.print(", min: "); Serial.print(_DUTY_MIN);
+  Serial.print(", max: "); Serial.println(_DUTY_MAX);
+}
+
